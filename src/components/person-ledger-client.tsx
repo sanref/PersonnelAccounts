@@ -46,7 +46,7 @@ import {
   parseMoneyInput,
   todayISO,
 } from "@/lib/format";
-import { MoneyInput, ToggleSwitch } from "@/components/ui-controls";
+import { DateInput, MoneyInput, ToggleSwitch } from "@/components/ui-controls";
 import { Modal } from "@/components/modal";
 import { DebtsPanel } from "@/components/debts-panel";
 import {
@@ -1236,15 +1236,14 @@ export function PersonLedgerClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="field-label">
+                  <label htmlFor="tx-date" className="field-label">
                     Fecha
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
+                    id="tx-date"
                     value={txDate}
-                    onChange={(e) => setTxDate(e.target.value)}
+                    onChange={setTxDate}
                     required
-                    className="field"
                   />
                 </div>
                 <div>

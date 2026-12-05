@@ -10,7 +10,7 @@ import {
   parseMoneyInput,
   todayISO,
 } from "@/lib/format";
-import { MoneyInput } from "@/components/ui-controls";
+import { DateInput, MoneyInput } from "@/components/ui-controls";
 import { EmptyState, FeedbackBanner } from "@/components/ui-feedback";
 import { Modal } from "@/components/modal";
 import { Avatar, PanelHeader, Tag } from "@/components/cui";
@@ -276,13 +276,11 @@ export function DebtsPanel({
                   <label htmlFor="repay-date" className="field-label">
                     Fecha
                   </label>
-                  <input
+                  <DateInput
                     id="repay-date"
-                    type="date"
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={setDate}
                     required
-                    className="field"
                   />
                 </div>
               </div>

@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, lt, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, people, accounts, transactions, services, monthlyItems } from "@/db";
 import { serviceAppliesToPeriod } from "@/lib/service-schedule";
+import { shiftPeriod } from "@/lib/format";
 
 export interface AccountSummary {
   id: number;
@@ -511,4 +512,151 @@ export async function getDebtBalances(personId?: number): Promise<DebtBalance[]>
     );
   }
   return balances.sort((x, y) => y.amount - x.amount);
+}
+
+// ==========================================
+// GRÁFICOS (evolución de pagos mensuales)
+// ==========================================
+
+export interface ChartPerson {
+  id: number;
+  name: string;
+  /** Posición fija (0..7) en la paleta categórica: sigue a la persona, no al filtro. */
+  slot: number;
+}
+
+export interface ChartServiceSeries {
+  serviceId: number;
+  name: string;
+  personId: number;
+  isActive: boolean;
+  frequencyMonths: number;
+  /** Importe por período (alineado con `periods`); null = ese mes no hubo cargo con importe. */
+  values: (number | null)[];
+}
+
+export interface ChartMonth {
+  period: string;
+  /** Total por persona (servicios + extras con importe). */
+  byPerson: Record<number, number>;
+  /** Parte ya pagada (status PAID) por persona. */
+  paidByPerson: Record<number, number>;
+  total: number;
+  paid: number;
+  pending: number;
+  /** Conceptos del mes que todavía no tienen importe cargado. */
+  withoutAmount: number;
+}
+
+export interface ChartsData {
+  periods: string[];
+  currentPeriod: string;
+  people: ChartPerson[];
+  months: ChartMonth[];
+  services: ChartServiceSeries[];
+}
+
+/**
+ * Serie mensual de pagos para /graficos. Agrupa por `period` (mes en que se paga),
+ * excluye tombstones SKIPPED y corta en el mes actual: los meses futuros
+ * pre-inicializados con importes por defecto no son pagos reales todavía.
+ */
+export async function getChartsData(currentPeriod: string): Promise<ChartsData> {
+  const [allPeople, allServices, items] = await Promise.all([
+    db.query.people.findMany({ orderBy: [asc(people.sortOrder), asc(people.id)] }),
+    db.query.services.findMany({ orderBy: [asc(services.sortOrder), asc(services.id)] }),
+    db.query.monthlyItems.findMany({
+      where: and(
+        ne(monthlyItems.status, "SKIPPED"),
+        lte(monthlyItems.period, currentPeriod)
+      ),
+      columns: {
+        period: true,
+        personId: true,
+        serviceId: true,
+        amount: true,
+        status: true,
+      },
+    }),
+  ]);
+
+  const firstPeriod = items.reduce<string | null>(
+    (min, i) => (min === null || i.period < min ? i.period : min),
+    null
+  );
+  const periods: string[] = [];
+  if (firstPeriod) {
+    for (let p = firstPeriod; p <= currentPeriod; p = shiftPeriod(p, 1)) periods.push(p);
+  }
+  const periodIndex = new Map(periods.map((p, i) => [p, i]));
+
+  const months: ChartMonth[] = periods.map((period) => ({
+    period,
+    byPerson: {},
+    paidByPerson: {},
+    total: 0,
+    paid: 0,
+    pending: 0,
+    withoutAmount: 0,
+  }));
+  const serviceValues = new Map<number, (number | null)[]>();
+  const peopleWithData = new Set<number>();
+
+  for (const item of items) {
+    const idx = periodIndex.get(item.period);
+    if (idx === undefined) continue;
+    const month = months[idx];
+    if (item.amount === null) {
+      month.withoutAmount += 1;
+      continue;
+    }
+    const amount = Number(item.amount);
+    peopleWithData.add(item.personId);
+    month.byPerson[item.personId] = (month.byPerson[item.personId] ?? 0) + amount;
+    month.total += amount;
+    if (item.status === "PAID") {
+      month.paid += amount;
+      month.paidByPerson[item.personId] = (month.paidByPerson[item.personId] ?? 0) + amount;
+    } else {
+      month.pending += amount;
+    }
+
+    if (item.serviceId !== null) {
+      let values = serviceValues.get(item.serviceId);
+      if (!values) {
+        values = periods.map(() => null);
+        serviceValues.set(item.serviceId, values);
+      }
+      values[idx] = (values[idx] ?? 0) + amount;
+    }
+  }
+
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  for (const m of months) {
+    m.total = round2(m.total);
+    m.paid = round2(m.paid);
+    m.pending = round2(m.pending);
+    for (const rec of [m.byPerson, m.paidByPerson]) {
+      for (const k of Object.keys(rec)) rec[Number(k)] = round2(rec[Number(k)]);
+    }
+  }
+
+  return {
+    periods,
+    currentPeriod,
+    people: allPeople
+      .filter((p) => peopleWithData.has(p.id))
+      .map((p, i) => ({ id: p.id, name: p.name, slot: i })),
+    months,
+    services: allServices
+      .filter((s) => serviceValues.has(s.id))
+      .map((s) => ({
+        serviceId: s.id,
+        name: s.name,
+        personId: s.personId,
+        isActive: s.isActive,
+        frequencyMonths: s.frequencyMonths,
+        values: serviceValues.get(s.id)!.map((v) => (v === null ? null : round2(v))),
+      })),
+  };
 }

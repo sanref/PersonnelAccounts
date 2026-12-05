@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { formatMoney, formatNumberAR, parseMoneyInput } from "@/lib/format";
+import { CalendarDays } from "lucide-react";
+import {
+  formatDateAR,
+  formatMoney,
+  formatNumberAR,
+  parseDateAR,
+  parseMoneyInput,
+} from "@/lib/format";
 
 /**
  * Toggle Switch accesible estilo iOS / moderno
@@ -234,5 +241,165 @@ export function InlineMoneyCell({
     >
       {hasAmount ? formatMoney(amount, currency) : "+ Cargar monto"}
     </button>
+  );
+}
+
+function isoToDateText(iso: string | null | undefined): string {
+  return iso ? formatDateAR(iso) : "";
+}
+
+/**
+ * Normaliza lo tipeado hacia "dd/mm/aaaa": acepta "/", "-" o "." como separador y,
+ * si solo se tipean dígitos (teclado numérico de Android/iOS no tiene "/"), inserta
+ * las barras solas al completar día y mes.
+ */
+function maskDateText(raw: string): string {
+  const segs = ["", "", ""];
+  let idx = 0;
+  for (const ch of raw) {
+    if (/\d/.test(ch)) {
+      if (idx < 2 && segs[idx].length === 2) idx += 1;
+      if (idx === 2 && segs[2].length === 4) continue;
+      segs[idx] += ch;
+    } else if (/[/.-]/.test(ch) && idx < 2 && segs[idx].length > 0) {
+      idx += 1;
+    }
+  }
+  let out = segs[0];
+  if (idx >= 1) out += `/${segs[1]}`;
+  if (idx >= 2) out += `/${segs[2]}`;
+  return out;
+}
+
+/**
+ * Campo de fecha que siempre muestra dd/mm/aaaa, sin depender del idioma del
+ * dispositivo (el <input type="date"> nativo usa el locale del navegador y en
+ * equipos en inglés muestra mm/dd/yyyy). El valor que entra y sale es ISO
+ * "YYYY-MM-DD", igual que el input nativo. El botón de calendario abre el
+ * selector nativo.
+ *
+ * - Controlado: `value` + `onChange` (se llama con cada fecha válida o "" al vaciar).
+ * - No controlado: `defaultValue` + `onCommit` (al salir del campo o elegir en el
+ *   calendario, solo si cambió). Para resetear desde afuera, usar `key`.
+ */
+export function DateInput({
+  id,
+  value,
+  defaultValue,
+  onChange,
+  onCommit,
+  required,
+  disabled,
+  ariaLabel,
+  className = "field",
+  wrapperClassName = "",
+}: {
+  id?: string;
+  value?: string;
+  defaultValue?: string | null;
+  onChange?: (iso: string) => void;
+  onCommit?: (iso: string) => void;
+  required?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+  className?: string;
+  wrapperClassName?: string;
+}) {
+  const isControlled = value !== undefined;
+  const [committed, setCommitted] = useState(value ?? defaultValue ?? "");
+  const current = isControlled ? value : committed;
+  const [text, setText] = useState(() => isoToDateText(current));
+  const [syncedValue, setSyncedValue] = useState(value);
+  const textRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLInputElement>(null);
+
+  // Si el padre cambia el valor (ej. reset del formulario), reflejarlo en el texto.
+  if (isControlled && value !== syncedValue) {
+    setSyncedValue(value);
+    if ((parseDateAR(text) ?? "") !== value) setText(isoToDateText(value));
+  }
+
+  function accept(iso: string) {
+    setText(isoToDateText(iso));
+    textRef.current?.setCustomValidity("");
+    if (iso === current) return;
+    setCommitted(iso);
+    onChange?.(iso);
+    onCommit?.(iso);
+  }
+
+  function handleTextChange(raw: string) {
+    const masked = maskDateText(raw);
+    setText(masked);
+    const parsed = parseDateAR(masked);
+    textRef.current?.setCustomValidity(
+      masked && !parsed ? "Ingresá una fecha válida (dd/mm/aaaa)" : ""
+    );
+    if (!isControlled) return;
+    if (parsed) onChange?.(parsed);
+    else if (!masked) onChange?.("");
+  }
+
+  function handleBlur() {
+    const parsed = parseDateAR(text);
+    if (parsed) accept(parsed);
+    else if (!text) accept("");
+    else {
+      // Incompleta o inexistente: volver a la última fecha válida.
+      setText(isoToDateText(current));
+      textRef.current?.setCustomValidity("");
+    }
+  }
+
+  function openPicker() {
+    const el = pickerRef.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  }
+
+  return (
+    <div className={`relative ${wrapperClassName}`}>
+      <input
+        ref={textRef}
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="dd/mm/aaaa"
+        maxLength={10}
+        aria-label={ariaLabel}
+        required={required}
+        disabled={disabled}
+        value={text}
+        onChange={(e) => handleTextChange(e.target.value)}
+        onBlur={handleBlur}
+        className={`${className} pr-11 tabular-nums`}
+      />
+      <button
+        type="button"
+        onClick={openPicker}
+        disabled={disabled}
+        title="Elegir en el calendario"
+        aria-label="Elegir en el calendario"
+        className="icon-button absolute inset-y-0 right-0 text-ink-3 disabled:opacity-45"
+      >
+        <CalendarDays className="size-4" aria-hidden="true" />
+      </button>
+      <input
+        ref={pickerRef}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={disabled}
+        value={current}
+        onChange={(e) => accept(e.target.value)}
+        className="pointer-events-none absolute bottom-0 right-0 size-px opacity-0"
+      />
+    </div>
   );
 }

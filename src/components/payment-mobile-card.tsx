@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { MonthlyItemRow } from "@/components/monthly-payments-client";
 import { formatShortPeriodLabel, shiftPeriod } from "@/lib/format";
-import { InlineMoneyCell } from "@/components/ui-controls";
+import { DateInput, InlineMoneyCell } from "@/components/ui-controls";
 import { Avatar, CarryOverTag, SettledTag, Tag } from "@/components/cui";
 
 export function PaymentMobileCard({
@@ -77,17 +77,18 @@ export function PaymentMobileCard({
         </button>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <label className="min-w-0 text-xs text-ink-3">
+        <div className="min-w-0 text-xs text-ink-3">
           Vencimiento
-          <input
+          <DateInput
             key={item.dueDate ?? "sin-fecha"}
-            type="date"
+            ariaLabel={`Vencimiento de ${item.concept}`}
             disabled={busy}
-            defaultValue={item.dueDate ?? ""}
-            onBlur={(e) => onDate(e.target.value)}
-            className="field mt-1 block px-2 text-right tabular-nums"
+            defaultValue={item.dueDate}
+            onCommit={onDate}
+            wrapperClassName="mt-1"
+            className="field px-2 text-right"
           />
-        </label>
+        </div>
         <div className="min-w-0 text-right">
           <p className="text-xs text-ink-3">Importe</p>
           <InlineMoneyCell

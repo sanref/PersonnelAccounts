@@ -43,6 +43,7 @@ import {
   currentPeriodISO,
 } from "@/lib/format";
 import {
+  DateInput,
   InlineMoneyCell,
   MoneyInput,
   ToggleSwitch,
@@ -1260,16 +1261,14 @@ export function MonthlyPaymentsClient({
                         </td>
 
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          <input
-                            type="date"
+                          <DateInput
                             key={item.dueDate ?? "sin-fecha"}
-                            aria-label={`Vencimiento de ${item.concept}`}
+                            ariaLabel={`Vencimiento de ${item.concept}`}
                             disabled={isPending}
-                            defaultValue={item.dueDate ?? ""}
-                            onBlur={(e) =>
-                              handleBlurDueDate(item, e.target.value)
-                            }
-                            className="min-h-11 px-2 py-1 rounded-control border border-transparent hover:border-line-strong/60 focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/20 text-right text-sm tabular-nums text-ink-2 bg-transparent focus:bg-surface"
+                            defaultValue={item.dueDate}
+                            onCommit={(date) => handleBlurDueDate(item, date)}
+                            wrapperClassName="w-36"
+                            className="w-full min-h-11 px-2 py-1 rounded-control border border-transparent hover:border-line-strong/60 focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/20 text-right text-sm text-ink-2 bg-transparent focus:bg-surface"
                           />
                         </td>
 
@@ -1579,12 +1578,10 @@ export function MonthlyPaymentsClient({
                   <label htmlFor="extra-due" className="field-label">
                     Fecha / Vencimiento
                   </label>
-                  <input
+                  <DateInput
                     id="extra-due"
-                    type="date"
                     value={extraDueDate}
-                    onChange={(e) => setExtraDueDate(e.target.value)}
-                    className="field"
+                    onChange={setExtraDueDate}
                   />
                 </div>
               </div>
@@ -1748,13 +1745,11 @@ export function MonthlyPaymentsClient({
                   <label htmlFor="settle-date" className="field-label">
                     Fecha del descuento
                   </label>
-                  <input
+                  <DateInput
                     id="settle-date"
-                    type="date"
                     value={settleDate}
-                    onChange={(e) => setSettleDate(e.target.value)}
+                    onChange={setSettleDate}
                     required
-                    className="field"
                   />
                 </div>
                 <div>

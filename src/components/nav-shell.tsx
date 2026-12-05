@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   CalendarCheck2,
+  ChartColumn,
   Settings,
   Download,
   LogOut,
@@ -22,6 +23,7 @@ import type {
 const destinations = [
   { href: "/", label: "Resumen", short: "Resumen", Icon: LayoutDashboard },
   { href: "/pagos", label: "Pagos mensuales", short: "Pagos", Icon: CalendarCheck2 },
+  { href: "/graficos", label: "Gráficos", short: "Gráficos", Icon: ChartColumn },
   { href: "/config", label: "Configuración", short: "Ajustes", Icon: Settings },
 ];
 
@@ -244,7 +246,7 @@ export function NavShell({
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-12 min-w-20 flex-col items-center justify-center gap-1 rounded-control px-3 text-xs transition-colors ${
+              className={`flex min-h-12 min-w-16 flex-col items-center justify-center gap-1 rounded-control px-3 text-xs transition-colors ${
                 active
                   ? "font-medium text-accent-ink"
                   : "text-ink-3 hover:bg-muted hover:text-ink"
